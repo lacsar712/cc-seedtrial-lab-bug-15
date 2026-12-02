@@ -35,6 +35,7 @@ createApp({
     const locks = ref([]);
     const audits = ref([]);
     const history = ref([]);
+    const auditReconcile = ref(null);
     const seasonBoard = ref(null);
     const selectedSeason = ref(null);
     const molabInfo = ref({});
@@ -55,11 +56,48 @@ createApp({
 
     const canDispatch = computed(() => user.value && (user.value.role === "dispatcher" || user.value.role === "admin"));
 
+    // bugfix-15：审计页争用痕专区与空痕明细全部来自真实审计/核对数据。
+    const contentionLogs = computed(() =>
+      (audits.value || []).filter((a) => a.action && String(a.action).includes("争用")));
+    const missingTraceList = computed(() =>
+      (auditReconcile.value && auditReconcile.value.missing_trace) || []);
+
+    function auditDetail(a) {
+      try { return JSON.parse(a.detail_json || "{}"); } catch { return {}; }
+    }
+    function contentionLoser(a) { return auditDetail(a).loser_holder || "—"; }
+    function contentionWinner(a) { return auditDetail(a).winner_holder || "—"; }
+    function missingCertNos(rec) {
+      return ((rec && rec.missing_trace) || []).map((m) => m.cert_no).filter(Boolean).join("、");
+    }
+    function plotRoleCount(role) { return plots.value.filter((p) => p.plot_role === role).length; }
+    function plotReplicateSpan() {
+      const reps = plots.value.map((p) => Number(p.replicate_no)).filter((n) => !Number.isNaN(n));
+      if (!reps.length) return "—";
+      return `${Math.min(...reps)}–${Math.max(...reps)}`;
+    }
+    function refreshPaintOverlay() {
+      try {
+        if (window.ST_PAINT_15 && typeof window.ST_PAINT_15.refresh === "function") {
+          window.ST_PAINT_15.refresh();
+        }
+      } catch { /* 埋点灯失败不影响主链路数据 */ }
+    }
+
     function flashOk(m) { flash.value = m; flashErrFlag.value = false; setTimeout(() => flash.value = "", 3200); }
     function flashErr(e) { flash.value = e.message || String(e); flashErrFlag.value = true; setTimeout(() => flash.value = "", 4500); }
     function formatMap(m) {
       if (!m) return "—";
       return Object.entries(m).map(([k, v]) => `${k}:${v}`).join(" / ") || "—";
+    }
+
+    async function loadAuditReconcile() {
+      try {
+        auditReconcile.value = await api.get("/api/audit/reconcile");
+      } catch (e) {
+        auditReconcile.value = null;
+        flashErr(e);
+      }
     }
 
     async function doLogin() {
@@ -85,8 +123,10 @@ createApp({
       dusList.value = (await api.get("/api/dus")).items;
       certificates.value = (await api.get("/api/certificates")).items;
       locks.value = (await api.get("/api/locks")).items;
-      audits.value = (await api.get("/api/audit/logs")).items;
+      audits.value = (await api.get("/api/audit/logs?limit=300")).items;
       history.value = (await api.get("/api/audit/history")).items;
+      await loadAuditReconcile();
+      refreshPaintOverlay();
       molabInfo.value = await api.get("/api/stubs/molecular_lab/");
       weatherInfo.value = await api.get("/api/stubs/weather_station/");
       if (selectedSeason.value) await loadSeasonBoard();
@@ -157,20 +197,30 @@ createApp({
     }
     async function postFormalCert() {
       try {
-        await api.post("/api/certificates/post_formal", certForm.value);
-        flashOk("正式证已发");
+        const r = await api.post("/api/certificates/post_formal", certForm.value);
+        // 成功响应自带 audit_ok：证与发证痕同事务落库；失败会走 catch 亮红，绝不假成功。
+        flashOk(`正式证已发，审计痕同事务落库（${r.cert_no || ""}，audit_ok=${r.audit_ok}）`);
         certificates.value = (await api.get("/api/certificates")).items;
         overview.value = await api.get("/api/dashboard/overview");
+        audits.value = (await api.get("/api/audit/logs?limit=300")).items;
+        await loadAuditReconcile();
+        if (selectedSeason.value) seasonBoard.value = await api.get(`/api/dashboard/season/${selectedSeason.value}`);
+        refreshPaintOverlay();
       } catch (e) { flashErr(e); }
     }
     async function promoteCert() {
       try {
-        await api.post("/api/certificates/promote", {
+        const r = await api.post("/api/certificates/promote", {
           season_id: certForm.value.season_id,
           variety_id: certForm.value.variety_id,
         });
-        flashOk("草案已升正");
+        flashOk(`草案已升正，逐证审计痕已落（${(r.cert_nos || []).join("、") || r.promoted || ""}）`);
         certificates.value = (await api.get("/api/certificates")).items;
+        overview.value = await api.get("/api/dashboard/overview");
+        audits.value = (await api.get("/api/audit/logs?limit=300")).items;
+        await loadAuditReconcile();
+        if (selectedSeason.value) seasonBoard.value = await api.get(`/api/dashboard/season/${selectedSeason.value}`);
+        refreshPaintOverlay();
       } catch (e) { flashErr(e); }
     }
     async function acquireLock() {
@@ -256,10 +306,13 @@ createApp({
     return {
       TABS, authed, user, tab, flash, flashErrFlag, canDispatch,
       overview, seasons, varieties, plots, traits, phenotypes, dusList, certificates,
-      locks, audits, history, seasonBoard, selectedSeason, molabInfo, weatherInfo, stubMsg,
+      locks, audits, history, auditReconcile, contentionLogs, missingTraceList,
+      seasonBoard, selectedSeason, molabInfo, weatherInfo, stubMsg,
       lockKey, compareVarietyId, compareResult, matrixRows, coverageRows, fieldbook, readyQueue,
       loginForm, seasonForm, phenoForm, dusForm, certForm,
       doLogin, logout, refreshAll, loadPlots, loadPheno, loadSeasonBoard, formatMap, formatMeans,
+      loadAuditReconcile, contentionLoser, contentionWinner, missingCertNos,
+      plotRoleCount, plotReplicateSpan,
       createSeason, closeSeason, savePheno, saveDus, sealDus, draftCert, postFormalCert, promoteCert,
       acquireLock, releaseLock, pingMolab, pingWeather, loadCompare, loadMatrix, loadFieldbook, loadReadyQueue,
     };

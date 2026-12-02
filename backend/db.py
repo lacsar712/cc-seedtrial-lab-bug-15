@@ -31,6 +31,14 @@ def connect() -> sqlite3.Connection:
     conn = sqlite3.connect(DB_PATH, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys=ON")
+    # bugfix-15：审计证书互斥并发抢键时，写锁排队等待而非立刻 database is locked。
+    conn.execute("PRAGMA busy_timeout=30000")
+    # 慢盘/容器环境下降低提交 fsync 开销；WAL 让并发读写少互斥（不支持时 SQLite 自动回退）。
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA synchronous=NORMAL")
+    except sqlite3.Error:
+        pass
     return conn
 
 

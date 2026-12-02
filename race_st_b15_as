@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# seedtrial-bugfix-15 并发双请求脚本入口（裸名 race_st_b15_as）。
+# 实现见同目录 race_st_b15_as.py，参数原样透传。
+set -euo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec python3 "$SCRIPT_DIR/race_st_b15_as.py" "$@"

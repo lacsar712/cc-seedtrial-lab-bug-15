@@ -169,3 +169,33 @@ tr.draft td { background: rgba(196,163,90,.05); }
 .grow { flex: 1; }
 .min-h-screen { min-height: 100vh; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
+
+/* seedtrial-bugfix-15 · 审计账实灯与核对面板（假绿拆除后的真实灯态） */
+.reconcile-panel.is-ok { border-color: #4f945c; box-shadow: inset 3px 0 0 #4f945c; }
+.reconcile-panel.is-bad { border-color: var(--danger); box-shadow: inset 3px 0 0 var(--danger); }
+.reconcile-banner { margin: .2rem 0 .7rem; }
+.danger-text { color: #ff9d9d; font-weight: 700; }
+.torn-row td { background: rgba(212,106,106,.10); }
+.contention-row td { background: rgba(196,163,90,.07); }
+.lamp-card.lamp-ok { border-color: #4f945c; }
+.lamp-card.lamp-bad { border-color: var(--danger); }
+.lamp-chip-text { display: flex; align-items: center; gap: .4rem; font-size: 1.02rem; }
+.st-paint-dot { width: .7rem; height: .7rem; border-radius: 50%; display: inline-block; flex: none; background: var(--muted); }
+.st-paint-dot.dot-ok, .st-paint-ok .st-paint-dot { background: var(--accent); box-shadow: 0 0 6px rgba(111,191,115,.8); }
+.st-paint-dot.dot-bad, .st-paint-bad .st-paint-dot { background: var(--danger); box-shadow: 0 0 6px rgba(212,106,106,.8); animation: st-paint-pulse 1.6s infinite; }
+.st-paint-unknown .st-paint-dot { background: var(--accent2); }
+@keyframes st-paint-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+
+/* paint_overlay.js 自挂的右下角? 不——固定在左下角，避开右下角瞬态 flash */
+.st-paint-lamp { position: fixed; left: 1rem; bottom: 1rem; z-index: 40; max-width: 340px;
+  display: flex; align-items: flex-start; gap: .55rem; padding: .6rem .85rem;
+  background: rgba(20,30,26,.94); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.45); font-size: .82rem; line-height: 1.35; }
+.st-paint-lamp .st-paint-body { display: flex; flex-direction: column; gap: .15rem; }
+.st-paint-chip { font-weight: 700; }
+.st-paint-detail { color: var(--muted); font-size: .72rem; }
+.st-paint-lamp.st-paint-ok { border-color: #4f945c; }
+.st-paint-lamp.st-paint-bad { border-color: var(--danger); }
+.st-paint-lamp.st-paint-unknown { border-color: var(--accent2); }
+@media (max-width: 640px) { .st-paint-lamp { left: .5rem; right: .5rem; bottom: .5rem; max-width: none; } }
+

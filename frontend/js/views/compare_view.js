@@ -1,6 +1,11 @@
 export const compareView = `
 <section class="view" v-if="tab===9">
-  <header class="view-head"><h2>对照差异</h2><p class="muted">候选相对对照的性状均值差 · 矩阵总览</p></header>
+  <header class="view-head"><h2>对照差异</h2><p class="muted">候选相对对照的性状均值差 · 矩阵总览（性状证据账，与审计痕↔正式证账实核对分册）</p></header>
+  <details class="help-block">
+    <summary>口径边界</summary>
+    <p>本页的均值差/覆盖齐套只回答「田间性状是否支持 DUS」，属于性状与对照差异账；它不产生、也不能替代『正式审定发证』审计痕。</p>
+    <p>发证主链路的正确性以总览页/操作审计页的 /api/audit/reconcile 为准：审计异常同事务回滚，正式证册零落笔；并发抢键败阵只留争用痕。</p>
+  </details>
   <div class="toolbar">
     <select v-model.number="selectedSeason"><option v-for="s in seasons" :key="s.id" :value="s.id">{{ s.code }}</option></select>
     <select v-model.number="compareVarietyId"><option v-for="v in varieties" :key="v.id" :value="v.id">{{ v.name }}</option></select>

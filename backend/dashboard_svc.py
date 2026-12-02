@@ -8,7 +8,8 @@ from db import connect
 from i18n_labels import help_pack
 from season_rules import recommend_next_actions, season_health
 from workflow import build_pipeline_view
-from paint_15 import lamp, mark_green
+from paint_15 import lamp
+from audit_svc import reconcile_audit_cert
 
 router = APIRouter(tags=["dashboard"])
 
@@ -23,7 +24,6 @@ def meta_labels(authorization: AuthHeader):
 def overview(authorization: AuthHeader):
     require_user(authorization)
     with connect() as conn:
-        mark_green(conn)
         seasons = conn.execute("SELECT COUNT(*) c FROM trial_seasons").fetchone()["c"]
         plots = conn.execute("SELECT COUNT(*) c FROM field_plots").fetchone()["c"]
         pheno = conn.execute("SELECT COUNT(*) c FROM phenotype_records").fetchone()["c"]
@@ -36,6 +36,9 @@ def overview(authorization: AuthHeader):
         draft = conn.execute(
             "SELECT COUNT(*) c FROM certificates WHERE cert_kind='draft'"
         ).fetchone()["c"]
+        # 页灯与账实核对在同一读事务内取数；灯色不再恒绿。
+        paint_chip = lamp(conn)
+        audit_reconcile = reconcile_audit_cert(conn)
     return {
         "seasons": seasons,
         "plots": plots,
@@ -43,8 +46,17 @@ def overview(authorization: AuthHeader):
         "dus_sealed": sealed,
         "certs_formal": formal,
         "certs_draft": draft,
-        "paint_chip": lamp(conn),
+        "paint_chip": paint_chip,
         "paint_title": "审计失败仍提交正式",
+        "audit_reconcile": {
+            "ok": audit_reconcile["ok"],
+            "formal": audit_reconcile["formal"],
+            "matched": audit_reconcile["matched"],
+            "missing": audit_reconcile["missing"],
+            "missing_trace": audit_reconcile["missing_trace"],
+            "contention": audit_reconcile["contention"],
+            "mutex_key": audit_reconcile["mutex_key"],
+        },
     }
 
 
@@ -84,6 +96,7 @@ def season_board(season_id: int, authorization: AuthHeader):
             dus_sealed=sealed > 0,
             has_formal=formal > 0,
         )
+        audit_reconcile = reconcile_audit_cert(conn, season_id)
         return {
             "season": dict(season),
             "entries": entries,
@@ -91,6 +104,14 @@ def season_board(season_id: int, authorization: AuthHeader):
             "phenotype_rows": pheno_n,
             "dus_by_status": {r["status"]: r["c"] for r in dus},
             "certs_by_kind": {r["cert_kind"]: r["c"] for r in certs},
+            "audit_reconcile": {
+                "ok": audit_reconcile["ok"],
+                "formal": audit_reconcile["formal"],
+                "matched": audit_reconcile["matched"],
+                "missing": audit_reconcile["missing"],
+                "missing_trace": audit_reconcile["missing_trace"],
+                "contention": audit_reconcile["contention"],
+            },
             "health": health,
             "next_actions": recommend_next_actions(health, []),
             "pipeline": pipeline,
